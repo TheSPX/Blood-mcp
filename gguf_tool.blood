@@ -1,0 +1,90 @@
+namespace mcpkit
+
+const MAX_GGUF_BYTES: u64 = 16_777_216
+const MAX_TENSORS_SHOWN: u64 = 32
+const MAX_KV_SHOWN: u64 = 32
+
+@derive(std.Json)
+pub struct TensorOut {
+    pub name: str
+    pub dims: Vec<u64>
+    pub elem_type: u32
+    pub byte_len: u64
+}
+
+@derive(std.Json)
+pub struct GgufOut {
+    pub path: str
+    pub status: str
+    pub version: u32
+    pub tensor_count: u64
+    pub kv_count: u64
+    pub architecture: Option<str>
+    pub name: Option<str>
+    pub tensors: Vec<TensorOut>
+    pub keys: Vec<str>
+}
+
+pub fn inspect_gguf(root: str, rel: str) -> GgufOut needs { std.sys.Fs } fails { Error, std.sys.IoError } {
+    let path = resolve_under(root, rel)?
+    let bytes = std.sys.Fs.read_regular_bounded(path, MAX_GGUF_BYTES)?
+    let buf = bytes.view_of()
+    let info = gguf.inspect(buf, buf.len())
+    let tensors: Vec<TensorOut> = []
+    let keys: Vec<str> = []
+    if info.status is .Ok {
+        let tensor_it = gguf.TensorIter.new(info)
+        while tensor_it.next(buf) is .Some(tensor) {
+            if tensors.len() >= MAX_TENSORS_SHOWN {
+                break
+            }
+            let dims: Vec<u64> = []
+            for i in 0..tensor.n_dims.to_u64() {
+                dims.push(tensor.dims[i])
+            }
+            tensors.push(TensorOut {
+                name: tensor.name.to_str(buf) ?? "",
+                dims,
+                elem_type: tensor.elem_type,
+                byte_len: tensor.byte_len,
+            })
+        }
+        let kv_it = gguf.KvIter.new(info)
+        while kv_it.next(buf) is .Some(entry) {
+            if keys.len() >= MAX_KV_SHOWN {
+                break
+            }
+            keys.push(entry.key.to_str(buf) ?? "")
+        }
+    }
+    GgufOut {
+        path: rel_under(root, path),
+        status: status_name(info.status),
+        version: info.version,
+        tensor_count: info.tensor_count,
+        kv_count: info.kv_count,
+        architecture: span_text(info.arch, buf),
+        name: span_text(info.name, buf),
+        tensors,
+        keys,
+    }
+}
+
+priv fn span_text(span: Option<gguf.Span>, buf: [u8]) -> Option<str> {
+    let .Some(value) = span else { return .None }
+    value.to_str(buf)
+}
+
+priv fn status_name(status: gguf.Status) -> str {
+    match status {
+        .Ok => "ok"
+        .BadMagic => "bad_magic"
+        .BadVersion => "bad_version"
+        .LimitExceeded => "limit_exceeded"
+        .BadType => "bad_type"
+        .BadAlignment => "bad_alignment"
+        .BadTensor => "bad_tensor"
+        .TruncatedFile => "truncated_file"
+        .NeedMoreBytes => "need_more_bytes"
+    }
+}

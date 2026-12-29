@@ -1,0 +1,214 @@
+namespace mcpkit
+
+@derive(std.Json)
+pub struct ValidateOut {
+    pub ok: bool
+    pub errors: Vec<str>
+}
+
+pub fn validate_json(instance_text: str, schema_text: str) -> ValidateOut fails { Error } {
+    let instance = std.json.Doc.parse(instance_text) catch {
+        std.json.Bad { .. } => fail .BadInput { message: "instance is not valid JSON" }
+    }
+    let schema = std.json.Doc.parse(schema_text) catch {
+        std.json.Bad { .. } => fail .BadInput { message: "schema is not valid JSON" }
+    }
+    let errors: Vec<str> = []
+    check_node(instance.root(), schema.root(), "$", mut errors)
+    ValidateOut { ok: errors.is_empty(), errors }
+}
+
+priv fn check_node(
+    instance: std.json.DocNode,
+    schema: std.json.DocNode,
+    path: str,
+    mut errors: Vec<str>,
+) {
+    if !schema.is_object() {
+        errors.push("$path: schema must be an object")
+        return
+    }
+    if schema.get("type") is .Some(type_node) {
+        if !type_matches(instance, type_node) {
+            errors.push("$path: value does not match the required type")
+            return
+        }
+    }
+    if schema.get("enum") is .Some(enum_node) {
+        if !enum_contains(instance, enum_node) {
+            errors.push("$path: value is not in enum")
+        }
+    }
+    if instance.is_str() {
+        check_string(instance, schema, path, mut errors)
+    }
+    if instance.is_number() {
+        check_number(instance, schema, path, mut errors)
+    }
+    if instance.is_object() {
+        check_object(instance, schema, path, mut errors)
+    }
+    if instance.is_array() {
+        check_array(instance, schema, path, mut errors)
+    }
+}
+
+priv fn type_matches(instance: std.json.DocNode, type_node: std.json.DocNode) -> bool {
+    if type_node.as_str() is .Some(name) {
+        return kind_matches(instance, name)
+    }
+    if type_node.is_array() {
+        let items = type_node.elems()
+        while items.next(type_node) is .Some(item) {
+            if item.as_str() is .Some(name) {
+                if kind_matches(instance, name) {
+                    return true
+                }
+            }
+        }
+    }
+    false
+}
+
+priv fn kind_matches(instance: std.json.DocNode, name: str) -> bool {
+    match name {
+        "object" => instance.is_object()
+        "array" => instance.is_array()
+        "string" => instance.is_str()
+        "number" => instance.is_number()
+        "integer" => instance.is_number() && instance.as_i64() is .Some(_)
+        "boolean" => instance.is_bool()
+        "null" => instance.is_null()
+        _ => false
+    }
+}
+
+priv fn enum_contains(instance: std.json.DocNode, enum_node: std.json.DocNode) -> bool {
+    if !enum_node.is_array() {
+        return false
+    }
+    let want = instance.encode()
+    let items = enum_node.elems()
+    while items.next(enum_node) is .Some(item) {
+        if item.encode() == want {
+            return true
+        }
+    }
+    false
+}
+
+priv fn check_string(
+    instance: std.json.DocNode,
+    schema: std.json.DocNode,
+    path: str,
+    mut errors: Vec<str>,
+) {
+    let .Some(text) = instance.as_str() else { return }
+    if schema.get("minLength") is .Some(min_node) {
+        if min_node.as_u64() is .Some(min) {
+            if text.len() < min {
+                errors.push("$path: string is shorter than minLength")
+            }
+        }
+    }
+    if schema.get("maxLength") is .Some(max_node) {
+        if max_node.as_u64() is .Some(max) {
+            if text.len() > max {
+                errors.push("$path: string is longer than maxLength")
+            }
+        }
+    }
+}
+
+priv fn check_number(
+    instance: std.json.DocNode,
+    schema: std.json.DocNode,
+    path: str,
+    mut errors: Vec<str>,
+) {
+    let .Some(value) = instance.as_f64() else { return }
+    if schema.get("minimum") is .Some(min_node) {
+        if min_node.as_f64() is .Some(min) {
+            if value < min {
+                errors.push("$path: number is below minimum")
+            }
+        }
+    }
+    if schema.get("maximum") is .Some(max_node) {
+        if max_node.as_f64() is .Some(max) {
+            if value > max {
+                errors.push("$path: number is above maximum")
+            }
+        }
+    }
+}
+
+priv fn check_object(
+    instance: std.json.DocNode,
+    schema: std.json.DocNode,
+    path: str,
+    mut errors: Vec<str>,
+) {
+    if schema.get("required") is .Some(required) {
+        if required.is_array() {
+            let items = required.elems()
+            while items.next(required) is .Some(item) {
+                if item.as_str() is .Some(key) {
+                    if instance.get(key) is .None {
+                        errors.push("$path: missing required property $key")
+                    }
+                }
+            }
+        }
+    }
+    let properties = schema.get("properties")
+    let extra_ok = match schema.get("additionalProperties") {
+        .Some(flag) => flag.as_bool() ?? true
+        .None => true
+    }
+    let fields = instance.fields()
+    while fields.next(instance) is .Some(field) {
+        let key = field.key_str()
+        let child_path = "$path.$key"
+        if properties is .Some(props) {
+            if props.get(key) is .Some(prop_schema) {
+                if instance.get(key) is .Some(child) {
+                    check_node(child, prop_schema, child_path, mut errors)
+                }
+                continue
+            }
+        }
+        if !extra_ok {
+            errors.push("$path: unexpected property $key")
+        }
+    }
+}
+
+priv fn check_array(
+    instance: std.json.DocNode,
+    schema: std.json.DocNode,
+    path: str,
+    mut errors: Vec<str>,
+) {
+    if schema.get("minItems") is .Some(min_node) {
+        if min_node.as_u64() is .Some(min) {
+            if instance.len() < min {
+                errors.push("$path: array is shorter than minItems")
+            }
+        }
+    }
+    if schema.get("maxItems") is .Some(max_node) {
+        if max_node.as_u64() is .Some(max) {
+            if instance.len() > max {
+                errors.push("$path: array is longer than maxItems")
+            }
+        }
+    }
+    let .Some(item_schema) = schema.get("items") else { return }
+    let elems = instance.elems()
+    let i: u64 = 0
+    while elems.next(instance) is .Some(item) {
+        check_node(item, item_schema, "$path[$i]", mut errors)
+        i += 1
+    }
+}

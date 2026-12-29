@@ -1,0 +1,65 @@
+namespace mcpkit
+
+@derive(sql.Row, std.Json)
+pub struct Note {
+    pub id: i64
+    pub title: str
+    pub body: str
+}
+
+@derive(std.Json)
+pub struct NotesOut {
+    pub action: str
+    pub notes: Vec<Note>
+}
+
+pub fn init_notes() needs { sql.Db } fails { sql.Error } {
+    sql.exec_script(
+        "CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL)",
+    )?
+}
+
+pub fn query_notes(
+    action: str,
+    title: str,
+    body: str,
+    query: str,
+) -> NotesOut needs { sql.Db } fails { Error, sql.Error } {
+    match action {
+        "add" => add_note(title, body)?
+        "search" => search_notes(query)?
+        "list" => list_notes()?
+        _ => fail .BadInput { message: "action must be add, search, or list" }
+    }
+}
+
+priv fn add_note(title: str, body: str) -> NotesOut needs { sql.Db } fails { Error, sql.Error } {
+    if title.trim().is_empty() {
+        fail .BadInput { message: "title must not be empty" }
+    }
+    let _ = sql.exec(
+        "INSERT INTO notes(title, body) VALUES(?, ?)",
+        [sql.text(title.trim()), sql.text(body)],
+    )?
+    list_notes()?
+}
+
+priv fn search_notes(query: str) -> NotesOut needs { sql.Db } fails { Error, sql.Error } {
+    if query.trim().is_empty() {
+        fail .BadInput { message: "query must not be empty" }
+    }
+    let like = "%${query.trim()}%"
+    let notes = sql.query_as<Note>(
+        "SELECT id, title, body FROM notes WHERE title LIKE ? OR body LIKE ? ORDER BY id",
+        [sql.text(like), sql.text(like)],
+    )?
+    NotesOut { action: "search", notes }
+}
+
+priv fn list_notes() -> NotesOut needs { sql.Db } fails { sql.Error } {
+    let notes = sql.query_as<Note>(
+        "SELECT id, title, body FROM notes ORDER BY id",
+        [],
+    )?
+    NotesOut { action: "list", notes }
+}

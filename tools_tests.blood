@@ -1,0 +1,35 @@
+namespace mcpkit
+
+test "search finds a matching line" {
+    provide { std.sys.Host } {
+        let tmp = std.test.TempDir.with_prefix("mcpkit-search")?
+        defer std.test.TempDir.close_quiet(move tmp)
+        let file = tmp.join("hello.txt")?
+        std.sys.write_text(file, "alpha\nneedle here\nomega\n")?
+        let out = search_files(tmp.path(), "needle", ".", 10)?
+        assert out.hits.len() == 1
+        assert out.hits[0].line == 2
+        assert out.hits[0].text == "needle here"
+    }
+}
+
+test "gguf fixture reports architecture and name" {
+    provide { std.sys.Host } {
+        let out = inspect_gguf(".", "fixtures/tiny.gguf")?
+        assert out.status == "ok"
+        assert out.architecture == .Some("llama")
+        assert out.name == .Some("tiny-test")
+        assert out.tensor_count == 0
+    }
+}
+
+test "notes can be added and searched" {
+    provide { std.sys.Clock.Live, sql.sqlite.Memory } {
+        init_notes()?
+        let added = query_notes("add", "alpha", "first note", "")?
+        assert added.notes.len() == 1
+        let found = query_notes("search", "", "", "first")?
+        assert found.notes.len() == 1
+        assert found.notes[0].title == "alpha"
+    }
+}

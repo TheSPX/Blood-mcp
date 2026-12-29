@@ -1,0 +1,99 @@
+namespace mcpkit
+
+const MAX_FILE_BYTES: u64 = 1_048_576
+const MAX_FILES: u64 = 2_000
+const MAX_HITS_CAP: u64 = 50
+
+@derive(std.Json)
+pub struct SearchHit {
+    pub path: str
+    pub line: u64
+    pub text: str
+}
+
+@derive(std.Json)
+pub struct SearchOut {
+    pub query: str
+    pub hits: Vec<SearchHit>
+    pub scanned_files: u64
+    pub truncated: bool
+}
+
+pub fn search_files(
+    root: str,
+    query: str,
+    rel: str,
+    max_hits: u64,
+) -> SearchOut needs { std.sys.Fs } fails { Error } {
+    if query.is_empty() {
+        fail .BadInput { message: "query must not be empty" }
+    }
+    let start = resolve_under(root, rel)?
+    let limit = if max_hits == 0 || max_hits > MAX_HITS_CAP { MAX_HITS_CAP } else { max_hits }
+    let hits: Vec<SearchHit> = []
+    let scanned: u64 = 0
+    let truncated = false
+    let walker = walk.Walk.new(walk.Options.from_strs([start]))
+    while walker.next() is .Some(entry) {
+        if !(entry.kind is .File) {
+            continue
+        }
+        if scanned >= MAX_FILES {
+            truncated = true
+            break
+        }
+        scanned += 1
+        let path = entry.path.to_str() catch {
+            std.Malformed { .. } => continue
+        }
+        let text = read_text_file(path) ?? continue
+        collect_hits(root, path, text, query, limit, mut hits)
+        if hits.len() >= limit {
+            truncated = true
+            break
+        }
+    }
+    SearchOut { query: query.clone(), hits, scanned_files: scanned, truncated }
+}
+
+priv fn read_text_file(path: str) -> Option<str> needs { std.sys.Fs } {
+    let bytes = std.sys.Fs.read_regular_bounded(path, MAX_FILE_BYTES) catch {
+        std.sys.IoError { .. } => return .None
+    }
+    match try std.text.from_utf8_slice(bytes.view_of()) {
+        .Ok(text) => .Some(text)
+        .Err(_) => .None
+    }
+}
+
+priv fn collect_hits(
+    root: str,
+    path: str,
+    text: str,
+    query: str,
+    limit: u64,
+    mut hits: Vec<SearchHit>,
+) {
+    let lines = text.lines()
+    for i in 0..lines.len() {
+        if hits.len() >= limit {
+            return
+        }
+        let line = lines[i]
+        if line.contains(query) {
+            hits.push(SearchHit {
+                path: rel_under(root, path),
+                line: i + 1,
+                text: clip_line(line),
+            })
+        }
+    }
+}
+
+priv fn clip_line(line: str) -> str {
+    if line.len() <= 240 {
+        return line.clone()
+    }
+    let cut = line.floor_char_boundary(240)
+    "${line[..cut]}..."
+}

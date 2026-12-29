@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="150" viewBox="0 0 960 150" role="img" aria-label="MCP handshake animation">
+  <rect width="960" height="150" rx="18" fill="#07070a"/>
+  <text x="480" y="28" text-anchor="middle" fill="#d7a0a8" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14">stdio handshake · protocol 2025-11-25</text>
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="700">
+    <rect x="36" y="52" width="180" height="56" rx="12" fill="#1a0c10" stroke="#6a1a28"/>
+    <text x="126" y="86" text-anchor="middle" fill="#f4e6e8">initialize</text>
+    <rect x="270" y="52" width="180" height="56" rx="12" fill="#1a0c10" stroke="#6a1a28"/>
+    <text x="360" y="86" text-anchor="middle" fill="#f4e6e8">initialized</text>
+    <rect x="504" y="52" width="180" height="56" rx="12" fill="#1a0c10" stroke="#6a1a28"/>
+    <text x="594" y="86" text-anchor="middle" fill="#f4e6e8">tools/list</text>
+    <rect x="738" y="52" width="186" height="56" rx="12" fill="#1a0c10" stroke="#6a1a28"/>
+    <text x="831" y="86" text-anchor="middle" fill="#f4e6e8">tools/call</text>
+  </g>
+  <circle r="6" fill="#ff3350">
+    <animate attributeName="cx" values="126;360;594;831;126" dur="4.8s" repeatCount="indefinite"/>
+    <animate attributeName="cy" values="122;122;122;122;122" dur="4.8s" repeatCount="indefinite"/>
+  </circle>
+  <path d="M216 80 H270" stroke="#ff3350" stroke-width="2" stroke-dasharray="6 6">
+    <animate attributeName="stroke-dashoffset" values="24;0" dur="1s" repeatCount="indefinite"/>
+  </path>
+  <path d="M450 80 H504" stroke="#ff3350" stroke-width="2" stroke-dasharray="6 6">
+    <animate attributeName="stroke-dashoffset" values="24;0" dur="1s" repeatCount="indefinite"/>
+  </path>
+  <path d="M684 80 H738" stroke="#ff3350" stroke-width="2" stroke-dasharray="6 6">
+    <animate attributeName="stroke-dashoffset" values="24;0" dur="1s" repeatCount="indefinite"/>
+  </path>
+</svg>

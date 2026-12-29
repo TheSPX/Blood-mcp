@@ -1,0 +1,22 @@
+namespace mcpkit
+
+test "relative path stays under root" {
+    let path = resolve_under("/tmp/kit", "notes/a.txt")?
+    assert path == "/tmp/kit/notes/a.txt"
+}
+
+test "parent segments are rejected" {
+    let failed = try resolve_under("/tmp/kit", "../secret")
+    assert failed is .Err
+}
+
+test "absolute paths are rejected" {
+    let failed = try resolve_under("/tmp/kit", "/etc/passwd")
+    assert failed is .Err
+}
+
+test "dot root keeps a relative fixture path" {
+    let path = resolve_under(".", "fixtures/tiny.gguf")?
+    assert path == "fixtures/tiny.gguf"
+    assert rel_under(".", path) == "fixtures/tiny.gguf"
+}

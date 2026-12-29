@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="28" viewBox="0 0 960 28" role="img" aria-label="animated divider">
+  <rect width="960" height="28" fill="#07070a"/>
+  <path d="M0 14 H960" stroke="#3a1218" stroke-width="2"/>
+  <circle r="5" fill="#ff3350">
+    <animateMotion dur="3.6s" repeatCount="indefinite" path="M0 14 H960"/>
+  </circle>
+  <circle r="3" fill="#ffb3be" opacity="0.8">
+    <animateMotion dur="3.6s" begin="0.4s" repeatCount="indefinite" path="M0 14 H960"/>
+  </circle>
+</svg>

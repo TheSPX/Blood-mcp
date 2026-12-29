@@ -1,0 +1,45 @@
+namespace mcpkit
+
+priv fn init_msg() -> str {
+    "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{},\"clientInfo\":{\"name\":\"test\",\"version\":\"1.0\"}}}"
+}
+
+priv fn outbound_text(mut session: mcp.Session) -> str fails { std.Malformed } {
+    let out = session.take_outbound()
+    assert out.len() >= 1
+    out[0].bytes.to_str()?
+}
+
+test "initialize and tools/list expose the four tools" {
+    let session = mcp.Session.new(mcp.Session.Config.new("blood-mcp-kit", "0.1.0"), catalog()?)?
+    assert session.feed(init_msg()) is .None
+    let init_reply = outbound_text(mut session)?
+    assert init_reply.contains("blood-mcp-kit")
+    assert session.feed("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}") is .Some(.Initialized)
+    assert session.feed("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}") is .None
+    let listed = outbound_text(mut session)?
+    assert listed.contains("search_files")
+    assert listed.contains("validate_json")
+    assert listed.contains("inspect_gguf")
+    assert listed.contains("query_notes")
+}
+
+test "validate_json tool returns a structured result" {
+    let session = mcp.Session.new(mcp.Session.Config.new("blood-mcp-kit", "0.1.0"), catalog()?)?
+    assert session.feed(init_msg()) is .None
+    let _ = session.take_outbound()
+    assert session.feed("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}") is .Some(.Initialized)
+    let call = "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"validate_json\",\"arguments\":{\"instance\":\"{\\\"ok\\\":true}\",\"schema\":\"{\\\"type\\\":\\\"object\\\"}\"}}}"
+    let event = session.feed(call)
+    let .Some(.CallTool(tool)) = event else {
+        assert false
+        return
+    }
+    let result = provide { std.sys.Host, sql.sqlite.Memory } {
+        handle_tool(".", tool)
+    }
+    assert !mcp.Tool.Result.is_error(result)
+    let _ = session.reply_tool(tool.id, move result)
+    let reply = outbound_text(mut session)?
+    assert reply.contains("\"ok\":true")
+}

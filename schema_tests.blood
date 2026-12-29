@@ -1,0 +1,20 @@
+namespace mcpkit
+
+test "valid object matches schema" {
+    let schema = "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"],\"additionalProperties\":false}"
+    let out = validate_json("{\"name\":\"Ada\"}", schema)?
+    assert out.ok
+    assert out.errors.is_empty()
+}
+
+test "missing required field is reported" {
+    let schema = "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[\"name\"]}"
+    let out = validate_json("{}", schema)?
+    assert !out.ok
+    assert out.errors.len() == 1
+}
+
+test "invalid json is rejected" {
+    let failed = try validate_json("{", "{\"type\":\"object\"}")
+    assert failed is .Err
+}

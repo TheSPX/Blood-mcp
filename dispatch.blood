@@ -1,0 +1,117 @@
+namespace mcpkit
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct SearchArgs {
+    pub query: str
+    pub path: Option<str>
+    pub max_hits: Option<u64>
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct ValidateArgs {
+    pub instance: str
+    pub schema: str
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct GgufArgs {
+    pub path: str
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+pub struct NotesArgs {
+    pub action: str
+    pub title: Option<str>
+    pub body: Option<str>
+    pub query: Option<str>
+}
+
+pub fn handle_tool(
+    root: str,
+    call: mcp.Tool.Call,
+) -> mcp.Tool.Result needs { std.sys.Fs, sql.Db } {
+    match call.name {
+        "search_files" => run_search(root, call)
+        "validate_json" => run_validate(call)
+        "inspect_gguf" => run_gguf(root, call)
+        "query_notes" => run_notes(call)
+        _ => mcp.Tool.Result.error("unknown tool: ${call.name}")
+    }
+}
+
+priv fn run_search(root: str, call: mcp.Tool.Call) -> mcp.Tool.Result needs { std.sys.Fs } {
+    let args = match try call.decode<SearchArgs>() {
+        .Ok(value) => value
+        .Err(_) => return mcp.Tool.Result.error("search_files needs a JSON object with query")
+    }
+    let out = search_files(root, args.query, args.path ?? ".", args.max_hits ?? 20) catch {
+        Error.BadPath { .. } => return mcp.Tool.Result.error("search_files rejected the path or query")
+        Error.BadInput { .. } => return mcp.Tool.Result.error("search_files rejected the path or query")
+        Error.Failed { .. } => return mcp.Tool.Result.error("search_files rejected the path or query")
+    }
+    structured(out)
+}
+
+priv fn run_validate(call: mcp.Tool.Call) -> mcp.Tool.Result {
+    let args = match try call.decode<ValidateArgs>() {
+        .Ok(value) => value
+        .Err(_) => return mcp.Tool.Result.error("validate_json needs instance and schema strings")
+    }
+    let out = validate_json(args.instance, args.schema) catch {
+        Error.BadPath { .. } => return mcp.Tool.Result.error("validate_json needs valid JSON for instance and schema")
+        Error.BadInput { .. } => return mcp.Tool.Result.error("validate_json needs valid JSON for instance and schema")
+        Error.Failed { .. } => return mcp.Tool.Result.error("validate_json needs valid JSON for instance and schema")
+    }
+    structured(out)
+}
+
+priv fn run_gguf(root: str, call: mcp.Tool.Call) -> mcp.Tool.Result needs { std.sys.Fs } {
+    let args = match try call.decode<GgufArgs>() {
+        .Ok(value) => value
+        .Err(_) => return mcp.Tool.Result.error("inspect_gguf needs a path")
+    }
+    let out = inspect_gguf(root, args.path) catch {
+        Error.BadPath { .. } => return mcp.Tool.Result.error("inspect_gguf rejected the path")
+        Error.BadInput { .. } => return mcp.Tool.Result.error("inspect_gguf rejected the path")
+        Error.Failed { .. } => return mcp.Tool.Result.error("inspect_gguf rejected the path")
+        std.sys.IoError { .. } => return mcp.Tool.Result.error("inspect_gguf could not read the requested file")
+    }
+    structured(out)
+}
+
+priv fn run_notes(call: mcp.Tool.Call) -> mcp.Tool.Result needs { sql.Db } {
+    let args = match try call.decode<NotesArgs>() {
+        .Ok(value) => value
+        .Err(_) => return mcp.Tool.Result.error("query_notes needs an action")
+    }
+    let out = query_notes(args.action, args.title ?? "", args.body ?? "", args.query ?? "") catch {
+        Error.BadPath { .. } => return mcp.Tool.Result.error("query_notes rejected the request")
+        Error.BadInput { .. } => return mcp.Tool.Result.error("query_notes rejected the request")
+        Error.Failed { .. } => return mcp.Tool.Result.error("query_notes rejected the request")
+        sql.Error.Connection
+        | sql.Error.Busy
+        | sql.Error.Timeout
+        | sql.Error.UniqueViolation
+        | sql.Error.ForeignKeyViolation
+        | sql.Error.Constraint
+        | sql.Error.Syntax { .. }
+        | sql.Error.NotFound
+        | sql.Error.Decode
+        | sql.Error.Transaction
+        | sql.Error.MigrationMismatch { .. }
+        | sql.Error.Usage
+        | sql.Error.Internal => return mcp.Tool.Result.error("query_notes could not update the notes database")
+    }
+    structured(out)
+}
+
+priv fn structured<T: std.Json>(value: T) -> mcp.Tool.Result {
+    match try mcp.Tool.Result.structured(value) {
+        .Ok(result) => result
+        .Err(err) => mcp.Tool.Result.error(err.message)
+    }
+}

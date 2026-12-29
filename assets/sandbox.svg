@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="132" viewBox="0 0 960 132" role="img" aria-label="Sandboxed workspace">
+  <rect width="960" height="132" rx="18" fill="#07070a"/>
+  <rect x="28" y="28" width="250" height="76" rx="14" fill="#14090c" stroke="#6a1a28"/>
+  <text x="153" y="62" text-anchor="middle" fill="#f4e6e8" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="16" font-weight="700">--root workspace</text>
+  <text x="153" y="84" text-anchor="middle" fill="#c9a0a6" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12">relative paths only</text>
+  <rect x="355" y="28" width="250" height="76" rx="14" fill="#14090c" stroke="#6a1a28"/>
+  <text x="480" y="62" text-anchor="middle" fill="#f4e6e8" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="16" font-weight="700">reject .. and /</text>
+  <text x="480" y="84" text-anchor="middle" fill="#c9a0a6" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12">paths stay inside root</text>
+  <rect x="682" y="28" width="250" height="76" rx="14" fill="#14090c" stroke="#6a1a28"/>
+  <text x="807" y="62" text-anchor="middle" fill="#f4e6e8" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="16" font-weight="700">.mcpkit/notes.db</text>
+  <text x="807" y="84" text-anchor="middle" fill="#c9a0a6" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12">local SQLite notes</text>
+  <rect x="28" y="112" width="904" height="4" rx="2" fill="#2a0d13"/>
+  <rect x="28" y="112" width="120" height="4" rx="2" fill="#ff3350">
+    <animate attributeName="x" values="28;812;28" dur="5s" repeatCount="indefinite"/>
+  </rect>
+</svg>

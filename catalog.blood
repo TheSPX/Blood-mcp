@@ -1,0 +1,34 @@
+namespace mcpkit
+
+pub fn catalog() -> mcp.Catalog fails { mcp.Error } {
+    mcp.Catalog.new(tools: [
+        mcp.Tool.new(
+            "search_files",
+            "Search UTF-8 files under the server root for a text query.",
+            mcp.Schema.parse(
+                "{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\"},\"path\":{\"type\":\"string\"},\"max_hits\":{\"type\":\"integer\"}},\"required\":[\"query\"]}",
+            )?,
+        ),
+        mcp.Tool.new(
+            "validate_json",
+            "Check a JSON document against a JSON Schema subset.",
+            mcp.Schema.parse(
+                "{\"type\":\"object\",\"properties\":{\"instance\":{\"type\":\"string\"},\"schema\":{\"type\":\"string\"}},\"required\":[\"instance\",\"schema\"]}",
+            )?,
+        ),
+        mcp.Tool.new(
+            "inspect_gguf",
+            "Read a local GGUF model file and report architecture, metadata, and tensors.",
+            mcp.Schema.parse(
+                "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}",
+            )?,
+        ),
+        mcp.Tool.new(
+            "query_notes",
+            "Add, list, or search notes stored in the local SQLite database.",
+            mcp.Schema.parse(
+                "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"},\"query\":{\"type\":\"string\"}},\"required\":[\"action\"]}",
+            )?,
+        ),
+    ])?
+}

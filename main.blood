@@ -1,0 +1,93 @@
+namespace mcpkit
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let root = server_root()
+        let db_dir = std.path.join(root, ".mcpkit")
+        let db_path = std.path.join(db_dir, "notes.db")
+        try {
+            std.sys.Fs.make_dir_all(db_dir)?
+            provide { sql.sqlite.Open(db_path, .{}) } {
+                init_notes()?
+                serve(root)?
+            }
+            0
+        } catch {
+            std.sys.IoError { .. } => {
+                std.sys.Stdio.eprintln("mcpkit: could not create the notes directory")
+                1
+            }
+            mcp.Error { message, .. } => {
+                std.sys.Stdio.eprintln("mcpkit: $message")
+                1
+            }
+            mcp.stdio.Error { message, .. } => {
+                std.sys.Stdio.eprintln("mcpkit: $message")
+                1
+            }
+            sql.Error.Connection
+            | sql.Error.Busy
+            | sql.Error.Timeout
+            | sql.Error.UniqueViolation
+            | sql.Error.ForeignKeyViolation
+            | sql.Error.Constraint
+            | sql.Error.Syntax { .. }
+            | sql.Error.NotFound
+            | sql.Error.Decode
+            | sql.Error.Transaction
+            | sql.Error.MigrationMismatch { .. }
+            | sql.Error.Usage
+            | sql.Error.Internal => {
+                std.sys.Stdio.eprintln("mcpkit: could not open the notes database")
+                1
+            }
+        }
+    }
+}
+
+priv fn server_root() -> str needs { std.sys.Env } {
+    let args = std.os.args()
+    if args.len() >= 2 && args[0] == "--root" {
+        return args[1].clone()
+    }
+    std.sys.Env.var("MCPKIT_ROOT") ?? "."
+}
+
+priv fn serve(root: str) -> () needs { std.sys.Stdio, std.sys.Fs, sql.Db } fails { mcp.Error, mcp.stdio.Error } {
+    let session = mcp.Session.new(mcp.Session.Config.new("blood-mcp-kit", "0.1.0"), catalog()?)?
+    let runner = mcp.stdio.Runner.new()
+    while runner.next(mut session)? is .Some(event) {
+        match move event {
+            .CallTool(call) => {
+                let result = handle_tool(root, call)
+                let _ = session.reply_tool(call.id, move result)
+            }
+            .ListResources(request) => {
+                let _ = session.reply_resources(
+                    request.id,
+                    mcp.Page<mcp.Resource> { items: [], next_cursor: .None },
+                )
+            }
+            .ListPrompts(request) => {
+                let _ = session.reply_prompts(
+                    request.id,
+                    mcp.Page<mcp.Prompt> { items: [], next_cursor: .None },
+                )
+            }
+            .ReadResource(request) => {
+                let _ = session.reply_error(
+                    request.id,
+                    jsonrpc.RpcError { code: -32002, message: "no resources", data: .None },
+                )
+            }
+            .GetPrompt(request) => {
+                let _ = session.reply_error(
+                    request.id,
+                    jsonrpc.RpcError { code: -32602, message: "no prompts", data: .None },
+                )
+            }
+            _ => ()
+        }
+        runner.flush(mut session)?
+    }
+}
